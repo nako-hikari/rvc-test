@@ -1,5 +1,7 @@
 name: convert
 on: [push, workflow_dispatch]
+env:
+  GIT_TERMINAL_PROMPT: "0"
 jobs:
   convert:
     runs-on: ubuntu-latest
@@ -10,16 +12,15 @@ jobs:
       - name: Convert
         run: |
           pip install gdown "numpy<2" scipy librosa soundfile onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
-          git clone https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI rvc
-          cd rvc
-          for p in infer/modules/onnx/export.py tools/export_onnx.py export_onnx.py; do
-            c=$(git log -1 --format=%H -- "$p")
-            if [ -n "$c" ]; then
-              echo "exporter $p last touched in $c"
-              git checkout -q "$c^"
+          for r in fumiama/Retrieval-based-Voice-Conversion fumiama/Retrieval-based-Voice-Conversion-WebUI RVC-Project/Retrieval-based-Voice-Conversion-WebUI; do
+            rm -rf rvc
+            git clone -q https://github.com/$r rvc || continue
+            if git -C rvc ls-files | grep -qE 'onnx/export\.py$|export_onnx\.py$'; then
+              echo "using $r"
               break
             fi
           done
+          cd rvc
           echo "== onnx-related files =="
           git ls-files | grep -i onnx || true
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
@@ -31,11 +32,11 @@ jobs:
           sys.path.insert(0, os.getcwd())
           _l = torch.load
           torch.load = lambda *a, **k: _l(*a, **{**k, "weights_only": False})
-          for mod in ("infer.modules.onnx.export", "rvc.modules.onnx.export"):
+          for mod in ("rvc.modules.onnx.export", "infer.modules.onnx.export"):
               try:
                   m = importlib.import_module(mod)
               except Exception as e:
-                  print("skip", mod, e)
+                  print("skip", mod, repr(e))
                   continue
               m.export_onnx("VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx")
               sys.exit(0)
