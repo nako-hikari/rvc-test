@@ -1,0 +1,22 @@
+name: convert
+on: [push, workflow_dispatch]
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Convert
+        run: |
+          pip install gdown "numpy<2" scipy librosa soundfile onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
+          git clone https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI rvc
+          cd rvc
+          gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
+          sed -i 's|^\(\s*ModelPath = \).*|\1"VT-TTS_Hikari.pth"|; s|^\(\s*ExportedPath = \).*|\1"VT-TTS_Hikari.onnx"|; s/map_location="cpu")/map_location="cpu", weights_only=False)/' tools/export_onnx.py
+          PYTHONPATH=. python tools/export_onnx.py
+          ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onnx
+          path: rvc/VT-TTS_Hikari.onnx
