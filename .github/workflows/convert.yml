@@ -11,7 +11,7 @@ jobs:
           python-version: "3.10"
       - name: Convert
         run: |
-          pip install gdown "numpy<2" scipy librosa soundfile onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install gdown "numpy<2" scipy librosa soundfile onnx==1.16.2 onnxruntime torch==2.1.2 --extra-index-url https://download.pytorch.org/whl/cpu
           git clone -q https://github.com/fumiama/Retrieval-based-Voice-Conversion-WebUI rvc
           cd rvc
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
