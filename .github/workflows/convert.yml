@@ -12,43 +12,24 @@ jobs:
       - name: Convert
         run: |
           pip install gdown "numpy<2" scipy librosa soundfile onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
-          for r in fumiama/Retrieval-based-Voice-Conversion fumiama/Retrieval-based-Voice-Conversion-WebUI RVC-Project/Retrieval-based-Voice-Conversion-WebUI; do
-            rm -rf rvc
-            git clone -q https://github.com/$r rvc || continue
-            if git -C rvc ls-files | grep -qE 'onnx/export\.py$|export_onnx\.py$'; then
-              echo "using $r"
-              break
-            fi
-          done
+          git clone -q https://github.com/fumiama/Retrieval-based-Voice-Conversion-WebUI rvc
           cd rvc
-          echo "== onnx-related files =="
-          git ls-files | grep -i onnx || true
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
-          for f in tools/export_onnx.py export_onnx.py; do
-            [ -f "$f" ] && sed -i 's|^\(\s*ModelPath = \).*|\1"VT-TTS_Hikari.pth"|; s|^\(\s*ExportedPath = \).*|\1"VT-TTS_Hikari.onnx"|' "$f"
-          done
           python - <<'EOF'
-          import sys, os, importlib, runpy, torch
+          import sys, os, runpy, torch
           sys.path.insert(0, os.getcwd())
           _l = torch.load
           torch.load = lambda *a, **k: _l(*a, **{**k, "weights_only": False})
-          for mod in ("rvc.modules.onnx.export", "infer.modules.onnx.export"):
-              try:
-                  m = importlib.import_module(mod)
-              except Exception as e:
-                  print("skip", mod, repr(e))
-                  continue
-              m.export_onnx("VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx")
-              sys.exit(0)
-          for p in ("tools/export_onnx.py", "export_onnx.py"):
-              if os.path.exists(p):
-                  runpy.run_path(p, run_name="__main__")
-                  sys.exit(0)
-          print("NO EXPORTER FOUND")
-          sys.exit(1)
+          print("=== tools/cmd/onnx/export.py ===")
+          print(open("tools/cmd/onnx/export.py").read()[:2500])
+          print("=== rvc/onnx/exporter.py ===")
+          print(open("rvc/onnx/exporter.py").read()[:4000])
+          print("=== running ===")
+          sys.argv = ["export.py", "VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx"]
+          runpy.run_path("tools/cmd/onnx/export.py", run_name="__main__")
           EOF
-          ls -lh
+          ls -lh *.onnx
       - uses: actions/upload-artifact@v4
         with:
           name: onnx
-          path: rvc/VT-TTS_Hikari.onnx
+          path: rvc/*.onnx
