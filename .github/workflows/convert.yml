@@ -16,17 +16,12 @@ jobs:
           cd rvc
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
           python - <<'EOF'
-          import sys, os, runpy, torch
+          import sys, os, torch
           sys.path.insert(0, os.getcwd())
           _l = torch.load
           torch.load = lambda *a, **k: _l(*a, **{**k, "weights_only": False})
-          print("=== tools/cmd/onnx/export.py ===")
-          print(open("tools/cmd/onnx/export.py").read()[:2500])
-          print("=== rvc/onnx/exporter.py ===")
-          print(open("rvc/onnx/exporter.py").read()[:4000])
-          print("=== running ===")
-          sys.argv = ["export.py", "VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx"]
-          runpy.run_path("tools/cmd/onnx/export.py", run_name="__main__")
+          from rvc.onnx import export_onnx
+          print(export_onnx("VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx"))
           EOF
           ls -lh *.onnx
       - uses: actions/upload-artifact@v4
