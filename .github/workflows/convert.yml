@@ -12,9 +12,32 @@ jobs:
           pip install gdown "numpy<2" scipy librosa soundfile onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
           git clone https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI rvc
           cd rvc
+          echo "== onnx-related files =="
+          git ls-files | grep -i onnx || true
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
-          sed -i 's|^\(\s*ModelPath = \).*|\1"VT-TTS_Hikari.pth"|; s|^\(\s*ExportedPath = \).*|\1"VT-TTS_Hikari.onnx"|; s/map_location="cpu")/map_location="cpu", weights_only=False)/' tools/export_onnx.py
-          PYTHONPATH=. python tools/export_onnx.py
+          for f in tools/export_onnx.py export_onnx.py; do
+            [ -f "$f" ] && sed -i 's|^\(\s*ModelPath = \).*|\1"VT-TTS_Hikari.pth"|; s|^\(\s*ExportedPath = \).*|\1"VT-TTS_Hikari.onnx"|' "$f"
+          done
+          python - <<'EOF'
+          import sys, os, importlib, runpy, torch
+          sys.path.insert(0, os.getcwd())
+          _l = torch.load
+          torch.load = lambda *a, **k: _l(*a, **{**k, "weights_only": False})
+          for mod in ("infer.modules.onnx.export", "rvc.modules.onnx.export"):
+              try:
+                  m = importlib.import_module(mod)
+              except Exception as e:
+                  print("skip", mod, e)
+                  continue
+              m.export_onnx("VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx")
+              sys.exit(0)
+          for p in ("tools/export_onnx.py", "export_onnx.py"):
+              if os.path.exists(p):
+                  runpy.run_path(p, run_name="__main__")
+                  sys.exit(0)
+          print("NO EXPORTER FOUND")
+          sys.exit(1)
+          EOF
           ls -lh
       - uses: actions/upload-artifact@v4
         with:
