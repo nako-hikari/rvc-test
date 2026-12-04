@@ -12,6 +12,14 @@ jobs:
           pip install gdown "numpy<2" scipy librosa soundfile onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
           git clone https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI rvc
           cd rvc
+          for p in infer/modules/onnx/export.py tools/export_onnx.py export_onnx.py; do
+            c=$(git log -1 --format=%H -- "$p")
+            if [ -n "$c" ]; then
+              echo "exporter $p last touched in $c"
+              git checkout -q "$c^"
+              break
+            fi
+          done
           echo "== onnx-related files =="
           git ls-files | grep -i onnx || true
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
