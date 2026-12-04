@@ -16,12 +16,58 @@ jobs:
           cd rvc
           gdown 1GEPrnZ3HWHXPZeixOOXRBXA_PALk1W1U -O VT-TTS_Hikari.pth
           python - <<'EOF'
-          import sys, os, torch
+          import sys, os, json, torch, onnx
           sys.path.insert(0, os.getcwd())
           _l = torch.load
           torch.load = lambda *a, **k: _l(*a, **{**k, "weights_only": False})
-          from rvc.onnx import export_onnx
-          print(export_onnx("VT-TTS_Hikari.pth", "VT-TTS_Hikari.onnx"))
+          from rvc.onnx.synthesizer import SynthesizerTrnMsNSFsid
+          cpt = torch.load("VT-TTS_Hikari.pth", map_location="cpu")
+          cpt["config"][-3] = cpt["weight"]["emb_g.weight"].shape[0]
+          version = cpt.get("version", "v1")
+          ch = 256 if version == "v1" else 768
+          net = SynthesizerTrnMsNSFsid(*cpt["config"], encoder_dim=ch)
+          net.load_state_dict(cpt["weight"], strict=False)
+          net.eval()
+          class Wrap(torch.nn.Module):
+              def __init__(self, n):
+                  super().__init__()
+                  self.n = n
+              def forward(self, feats, p_len, pitch, pitchf, sid):
+                  rnd = torch.randn(1, 192, feats.size(1)) * 0.66666
+                  return self.n(feats, p_len, pitch, pitchf, sid, rnd)
+          feats = torch.rand(1, 200, ch)
+          p_len = torch.tensor([200]).long()
+          pitch = torch.randint(5, 255, (1, 200))
+          pitchf = torch.rand(1, 200)
+          sid = torch.LongTensor([0])
+          out = "VT-TTS_Hikari.onnx"
+          torch.onnx.export(
+              Wrap(net).eval(), (feats, p_len, pitch, pitchf, sid), out,
+              dynamic_axes={"feats": [1], "pitch": [1], "pitchf": [1]},
+              do_constant_folding=False, opset_version=17,
+              input_names=["feats", "p_len", "pitch", "pitchf", "sid"],
+              output_names=["audio"])
+          meta = {
+              "application": "VC_CLIENT",
+              "version": "2.1",
+              "modelType": "onnxRVC",
+              "samplingRate": int(cpt["config"][-1]),
+              "f0": bool(cpt.get("f0", 1)),
+              "embChannels": ch,
+              "embedder": "hubert_base",
+              "embOutputLayer": 12 if version == "v2" else 9,
+              "useFinalProj": version == "v1",
+          }
+          m = onnx.load(out)
+          m.ir_version = 8
+          p = m.metadata_props.add()
+          p.key = "metadata"
+          p.value = json.dumps(meta)
+          onnx.save(m, out)
+          m = onnx.load(out)
+          print("INPUTS", [i.name for i in m.graph.input])
+          print("OUTPUTS", [o.name for o in m.graph.output])
+          print("META", [(x.key, x.value) for x in m.metadata_props])
           EOF
           ls -lh *.onnx
       - uses: actions/upload-artifact@v4
